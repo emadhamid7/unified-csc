@@ -4,9 +4,13 @@ import json
 import re
 import shutil
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 BINARY = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".db", ".zip", ".apk", ".so", ".ogg", ".mp3", ".mp4", ".ttf"}
+
+# SAOMC_SM-S901B_OXM_EUX_16_0033
+VERSION = re.compile(rb"SAOMC_([A-Z0-9-]+?)_([A-Z0-9]{3})_")
 
 
 class Tree:
@@ -33,34 +37,71 @@ class Tree:
         return {c: [t[c] for t in (optics, prism) if c in t] for c in sorted(optics)}
 
     def identity(self):
-        """Model name and multi-CSC code, for example SM-S901B and OXM."""
+        """Model name and multi-CSC code most regions use, for example SM-S901B and OXM."""
+        found = Counter()
         for folders in self.regions().values():
             info = folders[0] / "conf" / "omc.info"
             if info.is_file():
-                m = re.search(r"SAOMC_([A-Z0-9-]+?)_([A-Z0-9]{3})_", info.read_text(errors="replace"))
+                m = VERSION.search(info.read_bytes())
                 if m:
-                    return m[1], m[2]
-        return None, None
+                    found[m[1].decode(), m[2].decode()] += 1
+        return found.most_common(1)[0][0] if found else (None, None)
 
 
-def add(base, other):
-    """Copies the regions base does not have yet. Returns their codes."""
+def add(base, other, target):
+    """Copies the regions base does not have yet and gives them the target name.
+
+    target is the identity() of the base before anything was added. Files and
+    entries which were in the base already are not changed. Returns the new codes.
+    """
     have = base.regions()
     new = {c: f for c, f in other.regions().items() if c not in have}
+    if not new:
+        return []
+
+    names = _names(new, target)
     for folders in new.values():
         for src in folders:
             dst = base.path / src.relative_to(other.path)
             if dst.exists():
                 shutil.rmtree(dst)
             shutil.copytree(src, dst)
+            for f in dst.rglob("*"):
+                if f.is_file() and f.suffix.lower() not in BINARY:
+                    data = f.read_bytes()
+                    out = _rename(data, names, target)
+                    # NUL = encoded file, leave those alone
+                    if out != data and b"\0" not in data:
+                        f.write_bytes(out)
 
-    if new:
-        _sales_codes(base.etc / "sales_code_list.dat", other.etc / "sales_code_list.dat")
-        _b2b(base.etc / "omc_b2b_list", other.etc / "omc_b2b_list")
-        _omc_data(base.etc / "omc_data.json", other.etc / "omc_data.json")
-        _sw_config(base.etc / "SW_Configuration.xml", other.etc / "SW_Configuration.xml", set(new))
-        _rename(base, new, other.identity(), base.identity())
+    _sales_codes(base.etc / "sales_code_list.dat", other.etc / "sales_code_list.dat")
+    _b2b(base.etc / "omc_b2b_list", other.etc / "omc_b2b_list")
+    _omc_data(base.etc / "omc_data.json", other.etc / "omc_data.json")
+    _sw_config(base.etc / "SW_Configuration.xml", other.etc / "SW_Configuration.xml", set(new),
+               lambda text: _rename(text.encode(), names, target).decode())
     return list(new)
+
+
+def _names(regions, target):
+    """Finds the model names used in omc.info. One pack can have more than one."""
+    models = set()
+    for folders in regions.values():
+        info = folders[0] / "conf" / "omc.info"
+        if info.is_file():
+            data = info.read_bytes()
+            models.update(m[1] for m in VERSION.finditer(data))
+            models.update(re.findall(rb"<name>\s*(S[MC][A-Z0-9-]{3,})\s*</name>", data))
+    models.discard(target[0].encode())
+    if not models:
+        return None
+    return re.compile(rb"(?<![0-9A-Za-z-])(?:" + b"|".join(map(re.escape, sorted(models))) + rb")(?![0-9A-Za-z])")
+
+
+def _rename(data, names, target):
+    """All regions get the model name of the base, like in a stock multi-CSC."""
+    model, multi = (x.encode() for x in target)
+    data = VERSION.sub(b"SAOMC_" + model + b"_" + multi + b"_", data)
+    return names.sub(model, data) if names else data
 
 
 def _lines(path):
@@ -112,7 +153,7 @@ def _join(a, b):
     return a
 
 
-def _sw_config(a, b, codes):
+def _sw_config(a, b, codes, rename):
     if not (a.is_file() and b.is_file()):
         return
     tree, other = ET.parse(a), ET.parse(b)
@@ -127,7 +168,11 @@ def _sw_config(a, b, codes):
         have = {code_of(n) for n in ours.findall(tag)}
         for node in theirs.findall(tag):
             if code_of(node) in codes and code_of(node) not in have:
-                ours.append(copy.deepcopy(node))
+                node = copy.deepcopy(node)
+                version = node.find("Version")
+                if version is not None:
+                    version.text = rename(version.text or "")
+                ours.append(node)
         # the lists are sorted in stock files
         nodes = sorted(ours.findall(tag), key=lambda n: code_of(n) or "")
         for n in nodes:
@@ -143,30 +188,6 @@ def _sw_config(a, b, codes):
     ET.indent(tree, "    ")
     a.write_text('<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n",
                  encoding="utf-8")
-
-
-def _rename(base, new, old, target):
-    """The phone compares the model in omc.info with its own, so all regions get the base one."""
-    if not all(old) or not all(target) or old == target:
-        return
-    model, multi = (x.encode() for x in old)
-    to_model, to_multi = (x.encode() for x in target)
-    tag = re.compile(rb"SAOMC_" + re.escape(model) + rb"_" + multi + rb"_")
-    name = re.compile(rb"(?<![0-9A-Za-z-])" + re.escape(model) + rb"(?![0-9A-Za-z])")
-    regions = base.regions()
-    files = [base.etc / "SW_Configuration.xml"]
-    for code in new:
-        for folder in regions[code]:
-            files += [f for f in folder.rglob("*") if f.is_file() and f.suffix.lower() not in BINARY]
-    for f in files:
-        if not f.is_file():
-            continue
-        data = f.read_bytes()
-        out = tag.sub(b"SAOMC_" + to_model + b"_" + to_multi + b"_", data)
-        out = name.sub(to_model, out)
-        # NUL or decoding trouble = encoded file, leave those alone
-        if out != data and b"\0" not in data:
-            f.write_bytes(out)
 
 
 def debloat(tree):

@@ -25,6 +25,7 @@ def arguments():
     p.add_argument("-l", "--links", default="", help="direct links to more firmware zips, base first")
     p.add_argument("-o", "--out", type=Path, default=Path("out"))
     p.add_argument("-w", "--work", type=Path, default=Path("work"))
+    p.add_argument("--no-esim", action="store_true", help="hide eSIM options, for phones without one")
     p.add_argument("--only-links", action="store_true", help="do not use Samsung's server")
     p.add_argument("--list", action="store_true", help="show what would be downloaded and stop")
     return p.parse_args()
@@ -44,15 +45,17 @@ def order(packs, base):
                     return [name] + rest(packs, name)
         raise Error(f"base {model}/{region} was not found for this One UI version")
     # EUX is what most ports use, otherwise take the pack with the most regions
-    name = max(packs, key=lambda n: (any(f.region == "EUX" for f in packs[n]), len(packs[n]), n))
+    name = max(packs, key=lambda n: (not packs[n][0].locked, any(f.region == "EUX" for f in packs[n]),
+                                     len(packs[n]), n))
     packs[name].sort(key=lambda f: f.region != "EUX")
     return [name] + rest(packs, name)
 
 
 def rest(packs, base):
+    """If two packs have the same region the first one is used, so USA and Canada go last."""
     model = packs[base][0].model
     return sorted((n for n in packs if n != base),
-                  key=lambda n: (packs[n][0].model != model, -len(packs[n]), n))
+                  key=lambda n: (packs[n][0].model != model, packs[n][0].locked, -len(packs[n]), n))
 
 
 def tries(list_):
@@ -97,6 +100,8 @@ def main():
     if args.oneui != "latest" and not (args.oneui.isdigit() and int(args.oneui) in ONEUI):
         raise Error("One UI has to be latest, 5, 6, 7, 8 or 9")
     wanted = features.read_config(CONFIG / "features.conf")
+    if args.no_esim:
+        wanted.update(features.read_config(CONFIG / "no_esim.conf"))
     links = args.links.split()
     work, out = args.work.resolve() / "csc", args.out.resolve()
 
@@ -124,7 +129,7 @@ def main():
 
     shutil.rmtree(work, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
-    report, failed, base = [], [], None
+    report, failed, base, identity = [], [], None, None
     for i, (name, getters) in enumerate(sources):
         log(f"\n[{i + 1}/{len(sources)}] {name}")
         try:
@@ -136,21 +141,26 @@ def main():
             continue
         if base is None:
             base, new = tree, list(tree.regions())
+            # has to be read before other regions are added
+            identity = base.identity()
+            if not identity[0]:
+                raise Error("the base CSC has no model name in omc.info")
+            log(f"  base is {'/'.join(identity)}")
         else:
-            new = merge.add(base, tree)
+            new = merge.add(base, tree, identity)
             shutil.rmtree(tree.path)
         log(f"  {file}: {len(new)} regions added")
         report.append((name, file, new))
 
-    model, multi = base.identity()
-    if not model:
-        raise Error("the base CSC has no model name in omc.info")
+    model, multi = identity
     merge.debloat(base)
     regions = base.regions()
     for code, folders in regions.items():
         if not (folders[0] / "conf" / "customer.xml").is_file():
             warn(f"{code} has no customer.xml")
-    log(f"\nPatching features: {', '.join(wanted) or 'none'}")
+    log("\nPatching features")
+    for name, value in wanted.items():
+        log(f"  {name}: {value or 'removed'}")
     log(f"  {features.apply(base.configs, wanted)} files patched")
 
     log("Building images")

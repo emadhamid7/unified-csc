@@ -1,5 +1,6 @@
 """Downloads only the CSC file of a firmware and takes the CSC folders out of it."""
 import io
+import os
 import re
 import shutil
 import tarfile
@@ -13,7 +14,7 @@ PARTS = {"optics": "configs", "prism": "etc"}
 
 
 def from_samsung(fw, folder):
-    run(["samloader", "download", "-m", fw.model, "-r", fw.region, "-v", fw.version,
+    run([os.environ.get("SAMLOADER") or "samloader", "download", "-m", fw.model, "-r", fw.region, "-v", fw.version,
          "--select", "csc", "-d", folder], timeout=3 * 3600)
     return _only_csc(folder)
 

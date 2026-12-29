@@ -19,6 +19,10 @@ on:
         description: "Base MODEL/REGION, empty = automatic (example SM-S901B/EUX)"
         default: ""
         type: string
+      no_esim:
+        description: "The phone has no eSIM (S10, Note10)"
+        default: true
+        type: boolean
       links:
         description: "Extra direct firmware links, space between them (optional)"
         default: ""
@@ -52,10 +56,12 @@ jobs:
           MODEL: ${{ inputs.model }}
           ONEUI: ${{ inputs.oneui }}
           BASE: ${{ inputs.base }}
+          NO_ESIM: ${{ inputs.no_esim }}
           LINKS: ${{ inputs.links }}
           ONLY_LINKS: ${{ inputs.only_links }}
         run: |
           ARGS=(--oneui="$ONEUI" --base="$BASE" --links="$LINKS")
+          [ "$NO_ESIM" = "true" ] && ARGS+=(--no-esim)
           [ "$ONLY_LINKS" = "true" ] && ARGS+=(--only-links)
           python3 -u build.py "${ARGS[@]}" -- "$MODEL"
 

@@ -15,8 +15,9 @@ Made for ports, where the ROM comes from another device and only knows the regio
 | Option | What it does |
 |---|---|
 | Model | `S901` takes all versions, `S901B` takes only that one. More than one works too: `S901B, S901E` |
-| One UI version | `latest`, or 5 to 9. One UI 4 and older are not supported, they store the CSC differently |
-| Base | The firmware your ROM is made from, like `SM-S901B/EUX`. Empty picks the EUX one, or the one with the most regions |
+| One UI version | `latest`, or 5 to 9. Phones which never got that version use their last one before it. One UI 4 and older are not supported, they store the CSC differently |
+| Base | The firmware your ROM is made from, like `SM-S901B/EUX`. Empty picks the EUX one, or the one with the most regions. USA and Canada are never picked by themselves |
+| No eSIM | Hides the eSIM options. Turn it off if your phone has eSIM |
 | Extra links | Direct links to firmware zips, for example from SamFw. See below |
 | Only links | Skips Samsung's server and uses only your links |
 
@@ -33,7 +34,18 @@ The preinstalled apps are what makes a stock prism so big. The list which tells 
 
 ## Features
 
-`config/features.conf` has the CscFeatures which are written to every region. Only call recording is there by default. To add one:
+`config/features.conf` has the CscFeatures which are written to every region:
+
+- Call recording
+- Network speed in the status bar
+- Hardware version in About phone
+- Power menu when holding the power button
+- Smart Tutor hidden, Bixby on
+- Wi-Fi can be skipped in the setup wizard
+- Carrier apps can be disabled and stopped like any other app
+- SIM contacts and import/export are not hidden
+
+Some of them also need support in the ROM, like the network speed. To add one:
 
 ```
 CscFeature_Name=VALUE
@@ -60,7 +72,7 @@ sudo apt install lz4 e2fsprogs erofs-utils android-sdk-libsparse-utils
 cargo install samloader --version 3.0.0 --locked --no-default-features --features nusb
 
 python3 build.py S901 --list                       # only show what it finds
-python3 build.py S901 --base SM-S901B/EUX
+python3 build.py S901 --base SM-S901B/EUX --no-esim
 python3 build.py S901 --oneui 7
 ```
 

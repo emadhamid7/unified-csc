@@ -8,7 +8,7 @@
 
 Regions are then grouped by CSC pack. `S901BOXMPGZK3` is version `PGZK3` of pack `S901BOXM`, and all OXM regions ship the same file, so it is downloaded once and not a hundred times. The newest version of each pack is used.
 
-For an older One UI version, the firmware history of every region is checked for the matching Android version:
+For an older One UI version, the firmware history of every region is checked for the newest build of the matching Android version, or an older one if there is none:
 
 | One UI | Android |
 |---|---|
@@ -26,7 +26,7 @@ From `optics.img` only `/configs` is taken, from `prism.img` only `/etc`.
 
 ## 3. Merging (`merge.py`)
 
-The base comes first and is never changed, the others only add regions it does not have. A region is always taken whole from one pack, so its optics and prism files match.
+The base comes first and is never changed, the others only add regions it does not have. Packs of the same model are next, USA and Canada (`U`, `U1`, `W`) are last, so an international version of a region always wins. A region is always taken whole from one pack, so its optics and prism files match.
 
 These files in `prism/etc` list all regions and are merged:
 
@@ -35,7 +35,7 @@ These files in `prism/etc` list all regions and are merged:
 - `omc_b2b_list`
 - `SW_Configuration.xml`
 
-`omc.info` has the model name in it, so the added regions are renamed to the base model.
+`omc.info` has the model name in it, so the added regions get the model and multi-CSC name of the base, like `SAOMC_SM-S901B_OXM_ATT_16_0001`. Their entries in `SW_Configuration.xml` too.
 
 ## 4. Features (`features.py`)
 

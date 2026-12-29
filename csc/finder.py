@@ -33,6 +33,11 @@ class Firmware:
         return self.version.split("/")[1]
 
     @property
+    def locked(self):
+        """USA and Canada, their regions have the most carrier locks."""
+        return bool(re.search(r"(U1?|W)$", self.model))
+
+    @property
     def pack(self):
         """S901BOXMPGZK3 -> S901BOXM, every region of a pack ships the same CSC file."""
         return self.csc[:-5]
@@ -166,17 +171,18 @@ def find(models, regions, android=0):
         if not found:
             raise Error("No firmware found, check the model number")
     if android:
-        log(f"Looking for Android {android} builds")
+        log(f"Looking for the newest builds up to Android {android}")
         with ThreadPoolExecutor(8) as pool:
             lists = pool.map(lambda f: history(f.model, f.region), found)
             picked = []
             for new, old in zip(found, lists):
-                if new.android == android:
+                if MIN_ANDROID <= new.android <= android:
                     picked.append(new)
                 else:
-                    picked += [f for f in old if f.android == android][:2]
+                    # not every phone got every version, take the closest older one
+                    picked += [f for f in old if MIN_ANDROID <= f.android <= android][:2]
         if not picked:
-            raise Error(f"No Android {android} firmware found for these models")
+            raise Error(f"No firmware up to Android {android} found for these models")
     else:
         picked = [f for f in found if not f.android or f.android >= MIN_ANDROID]
         if not picked:
