@@ -1,0 +1,74 @@
+name: Build Unified CSC
+
+run-name: "${{ inputs.model }} - One UI ${{ inputs.oneui }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model, S901 = all S901 versions"
+        default: "S901"
+        required: true
+        type: string
+      oneui:
+        description: "One UI version"
+        default: "latest"
+        type: choice
+        options: ["latest", "9", "8", "7", "6", "5"]
+      base:
+        description: "Base MODEL/REGION, empty = automatic (example SM-S901B/EUX)"
+        default: ""
+        type: string
+      links:
+        description: "Extra direct firmware links, space between them (optional)"
+        default: ""
+        type: string
+      only_links:
+        description: "Use only the links above"
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  SAMLOADER_VERSION: "3.0.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lz4 e2fsprogs erofs-utils android-sdk-libsparse-utils
+          cargo install samloader --version "$SAMLOADER_VERSION" --locked --no-default-features --features nusb
+
+      - name: Build
+        env:
+          MODEL: ${{ inputs.model }}
+          ONEUI: ${{ inputs.oneui }}
+          BASE: ${{ inputs.base }}
+          LINKS: ${{ inputs.links }}
+          ONLY_LINKS: ${{ inputs.only_links }}
+        run: |
+          ARGS=(--oneui="$ONEUI" --base="$BASE" --links="$LINKS")
+          [ "$ONLY_LINKS" = "true" ] && ARGS+=(--only-links)
+          python3 -u build.py "${ARGS[@]}" -- "$MODEL"
+
+      - name: Upload to GoFile
+        env:
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        run: |
+          ZIP="$(ls out/*.zip)"
+          LINK="$(bash scripts/upload.sh "$ZIP")"
+          echo "$LINK"
+          {
+            echo "### [$(basename "$ZIP")]($LINK)"
+            echo '```'
+            cat out/report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

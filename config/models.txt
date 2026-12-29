@@ -1,0 +1,12 @@
+# Endings tried after a short model name: S901 -> SM-S901B, SM-S901E, SM-S901U1 ...
+endings: B E N U U1 W 0 F FN G M C D Q J K L P R S T A V Y X Z
+
+# Japanese carrier versions do not follow the SM- naming
+S901: SC-51C SCG13
+S908: SC-52C SCG14
+S911: SC-51D SCG19
+S918: SC-52D SCG20
+S711: SCG24
+S921: SC-51E SCG25
+S928: SC-52E SCG26
+S721: SCG30

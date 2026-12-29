@@ -1,0 +1,16 @@
+ui_print("**************************************");
+ui_print("Unified CSC by Emad");
+ui_print("**************************************");
+ui_print(" ");
+ui_print("Model: @MODEL@");
+ui_print("Version: @VERSION@");
+ui_print("Regions: @REGIONS@");
+ui_print(" ");
+ifelse(is_mounted("/optics"), unmount("/optics"));
+ifelse(is_mounted("/prism"), unmount("/prism"));
+ui_print("Flashing optics...");
+package_extract_file("optics.img", "/dev/block/bootdevice/by-name/optics");
+ui_print("Flashing prism...");
+package_extract_file("prism.img", "/dev/block/bootdevice/by-name/prism");
+ui_print(" ");
+ui_print("Done, please reboot");
