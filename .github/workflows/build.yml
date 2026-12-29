@@ -33,7 +33,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   SAMLOADER_VERSION: "3.0.0"
@@ -64,6 +64,20 @@ jobs:
           [ "$NO_ESIM" = "true" ] && ARGS+=(--no-esim)
           [ "$ONLY_LINKS" = "true" ] && ARGS+=(--only-links)
           python3 -u build.py "${ARGS[@]}" -- "$MODEL"
+
+      - name: Save for ROM builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(cat out/tag.txt)"
+          if [ -z "$TAG" ]; then
+            echo "Made from links only, not saved"
+            exit 0
+          fi
+          cp out/*.zip Unified_CSC.zip
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Unified CSC"
+          gh release upload "$TAG" Unified_CSC.zip --clobber
+          gh release edit "$TAG" --notes-file out/report.txt
 
       - name: Upload to GoFile
         env:

@@ -103,6 +103,7 @@ def main():
     if args.no_esim:
         wanted.update(features.read_config(CONFIG / "no_esim.conf"))
     links = args.links.split()
+    tag = None
     work, out = args.work.resolve() / "csc", args.out.resolve()
 
     sources = [(f"link {i}", [lambda d, u=u: fetch.from_link(u, d)]) for i, u in enumerate(links, 1)]
@@ -119,6 +120,10 @@ def main():
             fw = packs[n][0]
             log(f"  {n:<10} {fw.csc:<15} Android {fw.android or '?':<3} {fw.model}/{fw.region} "
                 f"({len({f.region for f in packs[n]})} regions)")
+        fw = packs[names[0]][0]
+        ui = next((u for u, a in ONEUI.items() if a == fw.android), None)
+        if ui:
+            tag = f"{fw.model}-{fw.region}-oneui{ui}{'-noesim' if args.no_esim else ''}"
         found = [(n, [lambda d, f=f: fetch.from_samsung(f, d) for f in tries(packs[n])]) for n in names]
         # the first Samsung pack stays the base, links only add regions
         sources = found[:1] + sources + found[1:]
@@ -182,6 +187,8 @@ def main():
     if failed:
         text += [f"Could not be downloaded: {' '.join(failed)}", ""]
     (out / "report.txt").write_text("\n".join(text))
+    # ROM builds look for this name, see the readme
+    (out / "tag.txt").write_text(tag or "")
     log(f"\n{target.name}: {len(regions)} regions, {target.stat().st_size / 2**20:.1f} MB")
     if failed:
         warn(f"missing packs: {' '.join(failed)}")

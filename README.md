@@ -63,6 +63,16 @@ Samsung's server lists older firmware, but may refuse to send some of it. If tha
 
 SamFw has no way to download without its website, so the links have to be copied by hand. They expire, so run the workflow soon after copying them.
 
+## Use it in a ROM build
+
+The last result is also kept as a release, so a ROM build can get it in seconds. The name has the base, the One UI version and `noesim` if that was turned on:
+
+```
+https://github.com/emadhamid7/unified-csc/releases/download/SM-S901B-EUX-oneui8-noesim/Unified_CSC.zip
+```
+
+Running the workflow again with the same options replaces it.
+
 ## Run it on a PC
 
 Needs Linux with Python 3.9 or newer.
